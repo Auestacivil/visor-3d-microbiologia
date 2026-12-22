@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Modelo 3D - Laboratorio de Microbiología (Piso 2)</title>
+<meta name="claude:search" content="Visor 3D interactivo en el navegador del modelo de Revit del laboratorio de microbiología, piso 2. Se puede girar, acercar, mover y cortar el modelo por altura. Tambien conocido como visor BIM o maqueta 3D web.">
+<style>
+:root{--bg:#0f1419;--panel:#1a222c;--line:#2b3744;--tx:#e6edf3;--mut:#8b9bab;--ac:#4aa3ff}
+@media (prefers-color-scheme:light){:root{--bg:#e9eef3;--panel:#fff;--line:#d3dbe3;--tx:#1b2631;--mut:#5d6d7e;--ac:#1769c9}}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:14px system-ui,-apple-system,Segoe UI,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#bar{position:fixed;left:12px;top:12px;max-width:calc(100% - 24px);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+#bar h1{font-size:14px;margin:0;font-weight:650}
+#bar small{color:var(--mut)}
+button{background:transparent;color:var(--tx);border:1px solid var(--line);border-radius:7px;padding:6px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--ac);color:var(--ac)}
+label{display:flex;align-items:center;gap:8px;color:var(--mut)}
+input[type=range]{width:150px;accent-color:var(--ac)}
+#load{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:var(--bg);color:var(--mut)}
+#prog{width:220px;height:5px;background:var(--line);border-radius:3px;overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--ac)}
+#hint{position:fixed;left:12px;bottom:12px;color:var(--mut);font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+#err{color:#e5534b;padding:0 20px;text-align:center}
+</style>
+<div id="app"></div>
+<div id="bar">
+  <div><h1>Laboratorio de Microbiología · Piso 2</h1><small>Modelo Revit en 3D</small></div>
+  <button id="iso">Isométrica</button>
+  <button id="top">Planta</button>
+  <label>Corte por altura <input id="cut" type="range" min="0" max="100" value="100" step="1"><span id="cutv">completo</span></label>
+  <button id="rot" aria-pressed="false">Girar solo</button>
+</div>
+<div id="hint">Arrastrar: girar · Clic derecho: mover · Rueda: acercar</div>
+<div id="load"><div id="msg">Cargando modelo…</div><div id="prog"><i></i></div></div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+
+const $=id=>document.getElementById(id);
+const app=$('app');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.localClippingEnabled=true;
+app.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(getComputedStyle(document.body).backgroundColor);
+const camera=new THREE.PerspectiveCamera(45,1,0.1,1000);
+const controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x667788,1.5));
+const sun=new THREE.DirectionalLight(0xffffff,1.6);sun.position.set(8,20,10);scene.add(sun);
+const plane=new THREE.Plane(new THREE.Vector3(0,-1,0),1e6);
+
+function size(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener('resize',size);size();
+
+let box=new THREE.Box3(),center=new THREE.Vector3(),radius=10;
+function view(dir){
+  const d=radius*2.1;
+  camera.position.copy(center).addScaledVector(dir.normalize(),d);
+  controls.target.copy(center);controls.update();
+}
+$('iso').onclick=()=>view(new THREE.Vector3(1,0.9,1));
+$('top').onclick=()=>view(new THREE.Vector3(0.001,1,0.001));
+$('rot').onclick=e=>{controls.autoRotate=!controls.autoRotate;e.target.setAttribute('aria-pressed',controls.autoRotate)};
+controls.autoRotateSpeed=1.2;
+
+new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('model.glb',gltf=>{
+  const root=gltf.scene;
+  root.traverse(o=>{if(o.isMesh){const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{m.clippingPlanes=[plane];m.clipShadows=true})}});
+  scene.add(root);
+  box.setFromObject(root);box.getCenter(center);
+  radius=box.getSize(new THREE.Vector3()).length()/2;
+  camera.near=radius/500;camera.far=radius*20;camera.updateProjectionMatrix();
+  view(new THREE.Vector3(1,0.9,1));
+  const y0=box.min.y,y1=box.max.y;
+  $('cut').oninput=e=>{
+    const v=+e.target.value;
+    if(v>=100){plane.constant=1e6;$('cutv').textContent='completo'}
+    else{const y=y0+(y1-y0)*v/100;plane.constant=y;$('cutv').textContent=(y-y0).toFixed(1)+' m'}
+  };
+  $('load').remove();
+},p=>{if(p.total)document.querySelector('#prog i').style.width=(100*p.loaded/p.total)+'%'},
+err=>{$('msg').innerHTML='<div id="err">No se pudo cargar el modelo.</div>';console.error(err)});
+
+renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera)});
+</script>
+</body>
+</html>
